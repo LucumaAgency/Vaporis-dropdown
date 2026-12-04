@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vaporis · Difusores y Aroma Incluido
  * Description: Dropdown de aroma incluido en los difusores que lo traen (línea a precio 0 con control de stock, filtrado por tipo de aroma y capacidad) y círculos de color (swatches) para las variaciones.
- * Version:     1.10.4
+ * Version:     1.11.0
  * Author:      Lucuma Agency
  * Text Domain: vaporis
  * Requires Plugins: woocommerce
@@ -1086,4 +1086,35 @@ function vaporis_orden_cobertura_bricks($query_vars, $settings, $element_id) {
     $query_vars['orderby'] = ['menu_order' => 'ASC', 'title' => 'ASC'];
     unset($query_vars['order']);
     return $query_vars;
+}
+
+/* -------------------------------------------------------------------------
+ * 14) NAVIDAD PRIMERO (v1.11.0, 2026-12-04): en el listado de /promociones/
+ *     (plantilla Bricks «Archivo Promociones», loop con ID de elemento
+ *     `vnavpr`) los productos con la etiqueta `navidad` salen primero; el
+ *     resto mantiene el orden del loop. Vale también para las peticiones
+ *     AJAX de los filtros de Bricks, que pasan por el mismo filtro.
+ *     Para usarlo en otro loop: agregar su ID a VAPORIS_NAVIDAD_LOOPS.
+ * ---------------------------------------------------------------------- */
+if ( ! defined('VAPORIS_NAVIDAD_LOOPS') ) define('VAPORIS_NAVIDAD_LOOPS', 'vnavpr');
+
+add_filter('bricks/posts/query_vars', 'vaporis_navidad_primero_marca', 10, 3);
+function vaporis_navidad_primero_marca($query_vars, $settings, $element_id) {
+    if ( in_array($element_id, array_map('trim', explode(',', VAPORIS_NAVIDAD_LOOPS)), true) ) {
+        $query_vars['vaporis_navidad_primero'] = 1;
+    }
+    return $query_vars;
+}
+
+add_filter('posts_clauses', 'vaporis_navidad_primero_orden', 10, 2);
+function vaporis_navidad_primero_orden($clauses, $query) {
+    if ( ! $query->get('vaporis_navidad_primero') ) return $clauses;
+    $term = get_term_by('slug', 'navidad', 'product_tag');
+    if ( ! $term || is_wp_error($term) ) return $clauses;
+    global $wpdb;
+    $tt = (int) $term->term_taxonomy_id;
+    $clauses['join'] .= " LEFT JOIN {$wpdb->term_relationships} AS vnav ON (vnav.object_id = {$wpdb->posts}.ID AND vnav.term_taxonomy_id = {$tt})";
+    $resto = trim($clauses['orderby']);
+    $clauses['orderby'] = '(vnav.object_id IS NULL) ASC' . ($resto !== '' ? ', ' . $resto : '');
+    return $clauses;
 }
