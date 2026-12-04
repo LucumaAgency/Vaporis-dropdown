@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vaporis · Difusores y Aroma Incluido
  * Description: Dropdown de aroma incluido en los difusores que lo traen (línea a precio 0 con control de stock, filtrado por tipo de aroma y capacidad) y círculos de color (swatches) para las variaciones.
- * Version:     1.11.0
+ * Version:     1.11.1
  * Author:      Lucuma Agency
  * Text Domain: vaporis
  * Requires Plugins: woocommerce
@@ -1118,3 +1118,16 @@ function vaporis_navidad_primero_orden($clauses, $query) {
     $clauses['orderby'] = '(vnav.object_id IS NULL) ASC' . ($resto !== '' ? ', ' . $resto : '');
     return $clauses;
 }
+
+/* v1.11.1: la consulta principal de /promociones/ pagina igual que el loop
+ * (12 por página); si no, /promociones/page/4/ daba 404 aunque el loop
+ * tuviera 4 páginas. */
+if ( ! defined('VAPORIS_PROMOS_POR_PAGINA') ) define('VAPORIS_PROMOS_POR_PAGINA', 12);
+add_action('pre_get_posts', 'vaporis_promociones_por_pagina', 20);
+function vaporis_promociones_por_pagina($q) {
+    if ( is_admin() || ! $q->is_main_query() ) return;
+    if ( $q->is_tax('product_cat', 'promociones') ) $q->set('posts_per_page', VAPORIS_PROMOS_POR_PAGINA);
+}
+add_filter('loop_shop_per_page', function ($n) {
+    return is_tax('product_cat', 'promociones') ? VAPORIS_PROMOS_POR_PAGINA : $n;
+}, 30);
