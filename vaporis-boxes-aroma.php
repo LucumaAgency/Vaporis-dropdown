@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vaporis · Difusores y Aroma Incluido
  * Description: Dropdown de aroma incluido en los difusores que lo traen (línea a precio 0 con control de stock, filtrado por tipo de aroma y capacidad) y círculos de color (swatches) para las variaciones.
- * Version:     1.11.1
+ * Version:     1.12.0
  * Author:      Lucuma Agency
  * Text Domain: vaporis
  * Requires Plugins: woocommerce
@@ -1131,3 +1131,41 @@ function vaporis_promociones_por_pagina($q) {
 add_filter('loop_shop_per_page', function ($n) {
     return is_tax('product_cat', 'promociones') ? VAPORIS_PROMOS_POR_PAGINA : $n;
 }, 30);
+
+/* -------------------------------------------------------------------------
+ * 15) SOLO OPCIONES CON EXISTENCIAS (v1.12.0, 2026-12-04): en la ficha de
+ *     un producto variable, el selector de medida (y los círculos de color,
+ *     que leen las mismas opciones) muestra solo los valores que tienen al
+ *     menos una variación visible (publicada) y en stock. Antes WooCommerce
+ *     listaba todos los términos del atributo, también los de variaciones
+ *     privadas o agotadas («no está disponible, elige otra combinación»).
+ *     Si el producto no tiene ninguna variación con stock no se filtra:
+ *     WooCommerce ya muestra «no quedan existencias».
+ * ---------------------------------------------------------------------- */
+add_filter('woocommerce_dropdown_variation_attribute_options_args', 'vaporis_opciones_con_stock', 10, 1);
+function vaporis_opciones_con_stock($args) {
+    $product = isset($args['product']) ? $args['product'] : null;
+    if ( ! $product || ! is_a($product, 'WC_Product_Variable') || empty($args['attribute']) ) return $args;
+    static $cache = [];
+    $pid = $product->get_id();
+    if ( ! isset($cache[$pid]) ) {
+        $vals = [];
+        foreach ( $product->get_children() as $vid ) {
+            $v = wc_get_product($vid);
+            if ( ! $v || $v->get_status() !== 'publish' || ! $v->is_in_stock() || ! $v->variation_is_visible() ) continue;
+            foreach ( $v->get_variation_attributes() as $key => $val ) $vals[$key][] = $val; // $key = attribute_pa_x
+        }
+        $cache[$pid] = $vals;
+    }
+    $vals = $cache[$pid];
+    if ( ! $vals ) return $args; // nada en stock: no tocar
+    $key = 'attribute_' . sanitize_title($args['attribute']);
+    if ( ! isset($vals[$key]) || in_array('', $vals[$key], true) ) return $args; // "cualquiera" o atributo sin datos
+    $options = ! empty($args['options']) ? $args['options'] : (($a = $product->get_variation_attributes()) && isset($a[$args['attribute']]) ? $a[$args['attribute']] : []);
+    $ok = array_map('strval', $vals[$key]);
+    $filtradas = array_values(array_filter($options, function ($o) use ($ok) {
+        return in_array((string) $o, $ok, true) || in_array(sanitize_title($o), $ok, true);
+    }));
+    if ( $filtradas ) $args['options'] = $filtradas;
+    return $args;
+}
